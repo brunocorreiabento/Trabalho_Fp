@@ -16,6 +16,7 @@ def mostrar_menu():
     print("  2  Adicionar voo à reserva")
     print("  3  Ver reserva")
     print("  4  Pagar")
+    print("  5  Remover voo da reserva")
     print("  0  Sair e guardar")
     print("-" * 32)
 
@@ -30,6 +31,8 @@ def consultar_voos(voos, promos):
     data = input("Data de partida (AAAA-MM-DD): ").strip()
     preco_max = input("Preço máximo: ").strip()
     so_livres = input("Só com lugares disponíveis? (s/n): ").strip().lower() == "s"
+    # Extra: ordenar por data ou preço
+    ordem = input("Ordenar por (d)ata ou (p)reço? (Enter = data): ").strip().lower()
 
     try:
         if data:
@@ -40,9 +43,14 @@ def consultar_voos(voos, promos):
         print("Data ou preço inválido.")
         return
 
+    if ordem == "p":
+        criterio = lambda item: item[1]["preco"]
+    else:
+        criterio = lambda item: item[1]["partida"]
+
     encontrados = 0
     print(f"\n{'Código':8}{'Origem':8}{'Destino':9}{'Partida':18}{'Preço':>9}{'Lugares':>9}{'Desconto':>10}")
-    for codigo, v in sorted(voos.items(), key=lambda item: item[1]["partida"]):
+    for codigo, v in sorted(voos.items(), key=criterio):
         if origem and v["origem"] != origem:
             continue
         if destino and v["destino"] != destino:
@@ -112,10 +120,40 @@ def pagar(voos, reserva, promos):
         print("Pagamento cancelado.")
         return
     mostrar(voos, reserva, promos, "FATURA")
+    guardar_fatura(voos, reserva, promos)  # extra: guarda a fatura em faturas.txt
     for codigo, n in reserva.items():
         voos[codigo]["lugares"] -= n  # os lugares pagos deixam de estar disponíveis
     reserva.clear()
     print("Pagamento efetuado.")
+
+# Extra: remover voos da reserva antes de pagar
+def remover(reserva):
+    if not reserva:
+        print("Não selecionou nenhum voo.")
+        return
+    codigo = input("Código do voo a remover: ").strip().upper()
+    if codigo not in reserva:
+        print("Esse voo não está na reserva.")
+        return
+    texto = input(f"Lugares a remover (Enter para remover todos; tem {reserva[codigo]}): ").strip()
+    if texto == "":
+        del reserva[codigo]
+        print(f"Voo {codigo} removido da reserva.")
+        return
+    try:
+        n = int(texto)
+    except ValueError:
+        print("Tem de ser um número inteiro.")
+        return
+    if n <= 0 or n > reserva[codigo]:
+        print(f"Número inválido (tem de ser entre 1 e {reserva[codigo]}).")
+        return
+    reserva[codigo] -= n
+    if reserva[codigo] == 0:
+        del reserva[codigo]
+        print(f"Voo {codigo} removido da reserva.")
+    else:
+        print(f"Reserva atualizada: {reserva[codigo]} lugar(es) no voo {codigo}.")
 
 
 # Parte Principal (quais os ficheiro a ler )
@@ -141,6 +179,8 @@ def main():
             mostrar(voos, reserva, promos, "RESERVA")
         elif opcao == "4":
             pagar(voos, reserva, promos)
+        elif opcao == "5":
+            remover(reserva)
         elif opcao == "0":
             if reserva and input("Há uma reserva por pagar. Sair mesmo assim? (s/n): ").lower() != "s":
                 continue
@@ -156,7 +196,6 @@ def main():
 # Leitura dos ficheiros e transição para dicionários
 
 def ler_voos(caminho):
-    """Lê o ficheiro de voos e devolve um dicionário: código -> dados do voo."""
     voos = {}
     with open(caminho, encoding="utf-8") as f: # "utf-8" para suportar acentos
         linhas = f.read().splitlines()
@@ -179,7 +218,6 @@ def ler_voos(caminho):
 
 
 def ler_promocoes(caminho):
-    """Lê as promoções e devolve um dicionário: destino -> % de desconto."""
     promos = {}
     try:
         with open(caminho, encoding="utf-8") as f:
@@ -203,8 +241,25 @@ def guardar_voos(voos, caminho):
             f.write(f"{codigo};{v['origem']};{v['destino']};"
                     f"{v['partida'].strftime(FORMATO)};{v['preco']:.2f};{v['lugares']}\n")
 
+# Extra: guardar a fatura num ficheiro faturas.txt
+def guardar_fatura(voos, reserva, promos, caminho="faturas.txt"):
+    agora = datetime.now().strftime(FORMATO)
+    soma = 0
+    with open(caminho, "a", encoding="utf-8") as f:
+        f.write(f"=== FATURA {agora} ===\n")
+        f.write("codigo;origem;destino;partida;lugares;subtotal;desconto;total\n")
+        for codigo in sorted(reserva, key=lambda c: voos[c]["partida"]):
+            v = voos[codigo]
+            subtotal, desconto, total = calcular(v, reserva[codigo], promos)
+            soma += total
+            f.write(f"{codigo};{v['origem']};{v['destino']};"
+                    f"{v['partida'].strftime(FORMATO)};{reserva[codigo]};"
+                    f"{subtotal:.2f};{desconto:.2f};{total:.2f}\n")
+        f.write(f"TOTAL: {soma:.2f} €\n\n")
+    print(f"Fatura guardada em {caminho}.")
 
-# ---------- Cálculos ----------
+
+# Calculador do preço do voo 
 
 def calcular(voo, lugares, promos):
     """Devolve (subtotal, desconto, total) para um voo da reserva."""
@@ -212,8 +267,5 @@ def calcular(voo, lugares, promos):
     percentagem = promos.get(voo["destino"], 0)
     desconto = subtotal * percentagem / 100
     return subtotal, desconto, subtotal - desconto
-
-
-# Arranque do programa (tem de ficar no fim, depois de todas as funções)
 
 main()
