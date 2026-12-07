@@ -1,0 +1,5 @@
+=== FATURA 2026-12-06 23:56 ===
+codigo;origem;destino;partida;lugares;subtotal;desconto;total
+TP1702;LIS;FNC;2026-12-19 09:30;2;178.00;17.80;160.20
+TOTAL: 160.20 €
+
