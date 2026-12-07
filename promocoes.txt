@@ -1,0 +1,5 @@
+destino;desconto
+FNC;10
+PDL;15
+TER;15
+LON;5
